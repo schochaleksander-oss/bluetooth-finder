@@ -107,8 +107,9 @@ final class FinderController: UIViewController, CBCentralManagerDelegate, WKScri
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard RSSI.intValue < 0 else { return } // 127 means "could not measure"
-        let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data
-        let maker = data.map { [UInt8]($0) }.flatMap { $0.count >= 2 ? Int($0[0]) | Int($0[1]) << 8 : nil } ?? -1
+        let bytes = [UInt8](advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data ?? Data())
+        var maker = -1
+        if bytes.count >= 2 { maker = Int(bytes[0]) + Int(bytes[1]) * 256 }
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
         heard(id: peripheral.identifier.uuidString, name: name, rssi: RSSI.intValue, maker: maker)
     }
