@@ -1,0 +1,35 @@
+name: iPhone app
+on:
+  push:
+    paths: [index.html, "ios/**", .github/workflows/ios.yml]
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ios/build.sh iphoneos
+      - run: zip -qr BluetoothFinder.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: {name: ipa, path: BluetoothFinder.ipa, if-no-files-found: error}
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ios/build.sh iphonesimulator
+      - name: Run in simulator and take a picture
+        run: |
+          codesign -s - Payload/BluetoothFinder.app
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" Payload/BluetoothFinder.app
+          xcrun simctl launch "$id" io.github.bluetoothfinder
+          sleep 20
+          xcrun simctl io "$id" screenshot screen.png
+          xcrun simctl spawn "$id" launchctl list | grep bluetoothfinder
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: screen, path: screen.png}
