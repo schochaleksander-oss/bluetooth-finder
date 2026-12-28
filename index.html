@@ -24,6 +24,10 @@ button:focus-visible{outline:3px solid currentColor;outline-offset:-5px}
 main{max-width:640px;margin:auto;padding:16px}
 h2{font-size:18px;margin:0}
 #hint{color:var(--dim);margin:0 0 8px}
+#iphone{margin-bottom:24px}
+ol{padding-inline-start:24px}
+ol li{margin:8px 0}
+a{color:inherit;font-weight:700}
 ul{list-style:none;margin:0;padding:0}
 li button{display:grid;grid-template-columns:minmax(0,1fr) 90px 34px;gap:12px;align-items:center;width:100%;padding:10px 8px;border:0;border-bottom:1px solid var(--line);background:none;text-align:start}
 li button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -43,6 +47,15 @@ li b{text-align:end;font-variant-numeric:tabular-nums}
   <button id="all" hidden>Back to strongest signal</button>
 </section>
 <main>
+  <section id="iphone" hidden>
+    <h2>Set up Safari on iPhone</h2>
+    <ol>
+      <li>Install the free <a href="https://apps.apple.com/us/app/beacio/id6761301368">beacio add-on</a> from the App Store. Needs iOS 18 or newer.</li>
+      <li>Open Settings, Apps, Safari, Extensions, beacio. Turn on Allow Extension.</li>
+      <li>There, under Permissions, set this website to Allow. If it is not listed, set Other Websites to Allow.</li>
+      <li>Come back to this page in Safari and reload it.</li>
+    </ol>
+  </section>
   <h2>Nearby signals (<span id="count">0</span>)</h2>
   <p id="hint">Tap one to hunt only that device.</p>
   <ul id="list"></ul>
@@ -50,9 +63,9 @@ li b{text-align:end;font-variant-numeric:tabular-nums}
 <script>
 {
 const $ = id => document.getElementById(id);
-const bt = navigator.bluetooth;
-const canScan = !!bt?.requestLEScan;
-const canWatch = !!self.BluetoothDevice?.prototype.watchAdvertisements;
+// Read these fresh each time: the iPhone add-on can arrive after the page loads.
+const canScan = () => !!navigator.bluetooth?.requestLEScan;
+const canWatch = () => !!self.BluetoothDevice?.prototype.watchAdvertisements;
 const STALE_MS = 10000;
 const MAKERS = {0x004c: 'Apple', 0x0006: 'Microsoft', 0x0075: 'Samsung', 0x00e0: 'Google'};
 const devices = new Map(); // id -> {name, rssi, seen, button}
@@ -143,8 +156,10 @@ function running(text) {
 
 $('start').onclick = async () => {
   $('start').disabled = true;
+  const bt = navigator.bluetooth;
   try {
-    if (canScan) {
+    if (canScan()) {
+      bt.addEventListener('advertisementreceived', heard);
       scan = await bt.requestLEScan({acceptAllAdvertisements: true, keepRepeatedDevices: true});
       $('start').hidden = true;
       running('Higher number and faster beeps mean closer.');
@@ -172,15 +187,20 @@ document.addEventListener('visibilitychange', () => {
   } else navigator.wakeLock?.request('screen').catch(() => {});
 });
 
-if (canScan) bt.addEventListener('advertisementreceived', heard);
-else if (!canWatch) {
-  $('start').hidden = true;
-  $('target').textContent = 'This browser cannot scan yet';
-  $('msg').textContent = !isSecureContext ? 'Open this page over https.'
+function ready() {
+  const ok = canScan() || canWatch();
+  const iphone = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  $('start').hidden = !ok;
+  $('iphone').hidden = ok || !iphone;
+  $('target').textContent = ok ? 'Ready' : iphone ? 'One free add-on needed' : 'This browser cannot scan yet';
+  $('msg').textContent = ok ? 'Tap start, then walk around slowly.'
+    : !isSecureContext ? 'Open this page over https.'
+    : iphone ? 'Follow the steps below, then come back here.'
     : /Android/.test(navigator.userAgent) ? 'In Chrome, open chrome://flags, search "Experimental Web Platform features", turn it on, and relaunch.'
-    : /iPhone|iPad/.test(navigator.userAgent) ? 'Safari and Chrome on iPhone have no Bluetooth access. A special browser app such as Bluefy may work.'
     : 'Use Chrome with "Experimental Web Platform features" turned on in chrome://flags.';
+  if (!ok) setTimeout(ready, 1000);
 }
+ready();
 setInterval(draw, 300);
 }
 </script>
